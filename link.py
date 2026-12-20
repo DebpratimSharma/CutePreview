@@ -52,7 +52,8 @@ i = link.index("-o")
 main = [a for a in link[:i] if a.endswith(".o")]
 libs = ["-l:libpipewire-0.3.so.0" if lib == "-lpipewire-0.3" else lib for lib in link[i+2:]]
 if test:
-    main = [*built, fork/"sysroot/usr/lib/x86_64-linux-gnu/libgtest.a"]
+    gtest = fork/"sysroot/usr/lib/x86_64-linux-gnu/libgtest.a"
+    main = [*built, gtest if gtest.exists() else "-lgtest"]
 binary = out / ("dock-test" if test else "cutefish-compositor")
 subprocess.run(["c++", "-pthread", "-o", binary, *main, *objects,
                 "-Wl,--start-group", *libs, "-Wl,--end-group"], cwd=cmake, check=True)

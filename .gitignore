@@ -1,1 +1,4 @@
 /build/
+
+__pycache__/
+/CutePreview-*.tar.gz

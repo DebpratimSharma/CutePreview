@@ -15,40 +15,45 @@ Hover over a running app in the **Cutefish 1.0 Wayland dock** to see its open wi
 
 The screenshots show a private Cutefish session with sample folders and files.
 
-## Compatibility
-
-> [!IMPORTANT]
-> CutePreview patches the system compositor for **all users**. It targets the [CustomRes fork at commit 41ec9bb](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes/tree/41ec9bbe811baafa0105c75c040132768bf71cbe) on x86-64 Linux. Other Cutefish builds can have different binaries even at the same revision.
-
-Before a **first install**, run `sha256sum /usr/bin/cutefish-compositor`. The installer accepts this original SHA-256 or a previously recorded CutePreview installation.
-
-```text
-ec8a06be38c6eafd232842e551955fc3c662d1d82e0ef2a98033db5222c771c9
-```
-
-If yours differs, you can still [build and run the checks](#build-from-source). Leave the system compositor in place.
-
 ## Install or update
 
-From a source checkout, complete `make test` first. If you have the **installable archive** produced by `make package`, extract it and open the included `CutePreview` directory. GitHub's source ZIP contains only the source project.
+**[Download CutePreview 1.1.0 for Cutefish 1.0 (amd64)](https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/v1.1.0/cute-preview_1.1.0_amd64.deb)** · [SHA-256](packaging/release.sha256)
+
+Open a terminal in the download folder and run
 
 ```sh
-sudo ./install.sh
+sudo apt install ./cute-preview_1.1.0_amd64.deb
 ```
 
-Save your work, sign out and sign back in. Previews start with the dock at login. The settings app runs only when you open it.
+Save your work, sign out and sign back in. Previews start with the dock. Open **Dock Previews** from the launcher to change their size.
 
-The installer backs up the original executable to `/var/lib/cute-preview/cutefish-compositor.original` and replaces `/usr/bin/cutefish-compositor` on disk. Updates keep the first backup. The current session stays running.
+> [!IMPORTANT]
+> This changes the system compositor for **all users** at their next login. The package selects a matching build automatically. Stock installations keep the stock compositor features. CustomRes installations keep the fork’s display features. The installer leaves your current session running.
 
-### Uninstall
+Already cloned the source? Run `./install.sh` in a fresh checkout. It downloads the same package, checks its SHA-256 and asks for administrator access through `sudo`. You can also upgrade an earlier CutePreview installation directly with the Debian package.
 
-Keep the project folder available. You can also run this command from a text console if the graphical session fails to start.
+## Uninstall
 
 ```sh
-sudo ./uninstall.sh
+sudo apt remove cute-preview
 ```
 
-Sign out and back in. The script restores the verified original, removes both patches, the settings app, its launcher and icon, and leaves personal preferences intact. Uninstall before upgrading the compositor or switching forks. Both scripts refuse to overwrite an unrecognized compositor.
+You can also run `./uninstall.sh` from the source folder. Use the script for older installations and portable archives. Sign out and back in after removal. Both methods work from a text console.
+
+The installer saves the first original executable in `/var/lib/cute-preview/cutefish-compositor.original`. Removal checks the backup before restoring it, removes the settings app, icon and launcher, and keeps personal settings. If an OS update has already replaced the compositor, removal keeps the newer executable and reports where it saved the old backup.
+
+## Supported desktops
+
+The Debian package includes four separate builds for Cutefish 1.0 Wayland on x86-64.
+
+| Desktop | Tested original builds |
+| --- | --- |
+| Clean [Cutefish OS](https://github.com/cutefishos/cutefish-compositor) | Stock packages [702ac6c](https://github.com/cutefishos/cutefish-compositor/commit/702ac6cd2cf00cf27524b74dbba31790973aee96) and [17cecd8](https://github.com/cutefishos/cutefish-compositor/commit/17cecd88a32a698d57d249eaeccf076e9a41c731) |
+| [CustomRes by selahaddinFurkanYildirim](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes) | [fork-2026.12.20c](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes/releases/tag/fork-2026.12.20c) and the maintainer’s [41ec9bb](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes/commit/41ec9bbe811baafa0105c75c040132768bf71cbe) build |
+
+[CustomRes](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes) is the compositor used by CutePreview’s maintainer. Installing it is optional.
+
+The package recognizes [exact executable hashes](packaging/targets). An unknown build stops installation before the compositor is replaced. Nightly updates and local recompiles can change that hash. Remove CutePreview before switching forks or upgrading the compositor. The installer leaves your APT holds unchanged.
 
 ## Using the dock
 
@@ -63,56 +68,45 @@ git clone https://github.com/DebpratimSharma/CutePreview.git
 cd CutePreview
 ```
 
-For just the C17 sizing, paging, hit testing and pixel conversion tests, a C compiler, Make and libm are sufficient.
+### Other stock nightlies
+
+For an unmodified Cutefish 1.0 desktop, try the stock builder if your package is newer than the table above.
 
 ```sh
-make build/core-test
-./build/core-test
+./build-stock.sh --deps
 ```
 
-The native settings app needs the Cutefish toolkit and toolkit-base development files and a C++20 compiler. You can try it without installing the dock patch.
+The optional `--deps` flag asks APT to install development packages. The builder downloads the exact installed compositor package, compares it with the executable on disk, checks out its source revision and tests the patched build in a temporary directory. This requires the original package to remain available from APT and its source to match the dock patches. Newer revisions may require changes.
+
+If the tests pass, extract the resulting `CutePreview-<revision>.tar.gz`, open the `CutePreview` folder and run `./install.sh`. Keep the folder for `./uninstall.sh`. The builder itself leaves the active compositor alone.
+
+### CustomRes and existing build trees
+
+If you built your own [CustomRes compositor](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes), use its matching build tree. The default is `~/.local/share/cutefish-compositor-fork`. A separate build directory can be selected by setting `FORK` to the parent of `src/` and `build/`.
 
 ```sh
-make build/cute-preview
-./build/cute-preview
+make test
+./install.sh
 ```
 
-### Build the dock
+Run the build as a regular user. The project uses GCC, GNU Make, Python 3, Git, patch, desktop-file-utils, Mesa, GoogleTest and the Cutefish toolkit and client development files. The compositor build must retain its Git checkout, compiled objects, CMake **Unix Makefiles** metadata and any dependency sysroot used to build it. A local package recognizes the unmodified executable from that build. Start a fresh checkout when switching trees.
 
-Use GCC, GNU Make, Python 3, patch, desktop-file-utils and Mesa with the Cutefish toolkit and client libraries. CutePreview reuses the matching fork's compiled objects, CMake **Unix Makefiles** metadata and dependency sysroot. By default it looks under `~/.local/share/cutefish-compositor-fork/` for `src/`, `build/` and `sysroot/`.
+### Developer checks
 
-<details>
-<summary>Prepare a separate dependency tree on a Cutefish system with APT</summary>
-
-The upstream build script downloads dependencies and resets its source checkout. Use a fresh directory for it. Review the [pinned build script](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes/blob/41ec9bbe811baafa0105c75c040132768bf71cbe/install.sh) before running it. The following commands use its build-only mode.
-
-```sh
-(
-  set -e
-  fork="$HOME/.local/share/cutepreview-deps"
-  rev=41ec9bbe811baafa0105c75c040132768bf71cbe
-  mkdir -p "$HOME/.local/share"
-  mkdir "$fork"
-  git clone https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes.git "$fork/src"
-  git -C "$fork/src" checkout --detach "$rev"
-  CUTEFISH_FORK_HOME="$fork" CUTEFISH_FORK_BRANCH="$rev" CMAKE_GENERATOR="Unix Makefiles" \
-    bash "$fork/src/install.sh" --build-only
-)
-export FORK="$HOME/.local/share/cutepreview-deps"
-```
-
-</details>
-
-For any other location, set `FORK` to the directory containing those three subdirectories. Run `make clean` when switching dependency trees. The build applies [dock.patch](dock.patch) and [new-window.patch](new-window.patch) to copies in `build/` and relinks the compositor.
+The build applies [dock.patch](dock.patch) and [new-window.patch](new-window.patch) to copies under `build/` and relinks the compositor. The upstream source stays unchanged.
 
 | Command | What it checks or produces |
 | --- | --- |
-| `make check` | Builds the app and compositor. Tests the C core, native controls, desktop entry, thumbnails, pointer interactions and New Window rules. |
-| `make test` | Also checks staged installation, upgrade and byte-for-byte rollback. Requires the exact supported original in the fork build directory. |
+| `make build/core-test && ./build/core-test` | C17 layout, paging, hit testing and pixel conversion. Only a C compiler, Make and libm are needed. |
+| `make build/cute-preview && ./build/cute-preview` | Native settings window without installing the patch. |
+| `make check` | Native controls, desktop entry, thumbnails, pointer interactions and New Window rules. |
+| `make test` | Adds staged installation, upgrade, backup verification, rollback and external replacement tests. |
 | `make regression` | Adds upstream shell tests and isolated Wayland sessions. Requires D-Bus, local sockets, Cutefish Terminal, Files and Text Editor. |
-| `make package` | Runs `make test` and creates `build/CutePreview-Cutefish-1.0-amd64.tar.gz` with binaries, sources, notices and both scripts. |
+| `make package` | Runs `make test` and creates a portable archive for the selected tree under `build/`. |
 
-Run these as a regular user. Tests use software rendering and temporary installation directories. A hardware login and driver-specific rendering still need separate verification.
+To assemble the multi-build Debian package, run `make regression` in four separate CutePreview trees, one per [target revision](packaging/targets). Pass those four project paths to `python3 packaging/deb.py`. Run `sh tests/deb.sh PACKAGE.deb ORIGINAL...` with the four original executables to check installation, reinstall and removal using fakeroot and a temporary dpkg database.
+
+Release tests use software rendering and isolated installation directories. They do not simulate a hardware login or every graphics driver.
 
 ## How previews work
 

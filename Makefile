@@ -12,7 +12,10 @@ build/settings.o: src/settings.cpp src/preview.h | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 build/cute-preview: build/main.o build/preview.o build/settings.o
 	$(CXX) $^ -lcutefish-toolkit -lcutefish-toolkit-base -o $@
-build/cutefish-compositor: build/preview.o src/dock.cpp src/dock_preview.h dock.patch new-window.patch link.py
+.PHONY: identify
+identify: | build
+	python3 packaging/identify.py "$(FORK)"
+build/cutefish-compositor: build/preview.o src/dock.cpp src/dock_preview.h dock.patch new-window.patch link.py | identify
 	python3 link.py "$(FORK)"
 build/settings-test: tests/settings.cpp src/settings.cpp build/preview.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< build/preview.o -lcutefish-toolkit -lcutefish-toolkit-base -o $@
@@ -27,7 +30,7 @@ check: all build/settings-test build/core-test build/dock-test
 	XDG_CONFIG_HOME="$(CURDIR)/build/test-config" build/cute-preview --render build/settings.png
 	XDG_CONFIG_HOME="$(CURDIR)/build/test-config" LIBGL_ALWAYS_SOFTWARE=1 build/dock-test --gtest_filter='ShellComponentsTest.CutePreview*'
 test: check
-	sha256sum build/cute-preview build/cutefish-compositor data/cute-preview.* > build/tested.sha256
+	sha256sum build/targets build/cute-preview build/cutefish-compositor data/cute-preview.* > build/tested.sha256
 	sh tests/install.sh "$(FORK)/build/cutefish-compositor"
 clean:
 	$(RM) -r build
@@ -44,5 +47,5 @@ package: test
 	tar -czf build/CutePreview-Cutefish-1.0-amd64.tar.gz \
 	    --transform='s,^,CutePreview/,' \
 	    README.md LICENSE LICENSES NOTICE.md docs/screenshots \
-	    install.sh uninstall.sh Makefile link.py dock.patch new-window.patch \
-	    src tests data build/tested.sha256 build/cutefish-compositor build/cute-preview build/LICENSE.*
+	    install.sh uninstall.sh build-stock.sh Makefile link.py dock.patch new-window.patch \
+	    src tests data packaging/*.sh packaging/*.py packaging/targets build/targets build/tested.sha256 build/cutefish-compositor build/cute-preview build/LICENSE.*
