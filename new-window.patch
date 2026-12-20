@@ -1,0 +1,144 @@
+--- a/dock_window_interaction.cpp
++++ b/dock_window_interaction.cpp
+@@ -10,11 +10,13 @@
+ #include "base/dbus.h"
+ #include "base/i18n.h"
+ #include "base/mime_database.h"
++#include "base/settings.h"
+ #include "base/strings.h"
+ #include "base/url.h"
+ #include "compositor/menu_model.h"
+ #include "input/drag.h"
+ #include "input/seat.h"
++#include "shell/common/app_launcher.h"
+ #include "shell/common/file_thread.h"
+ #include "shell/dock/dock.h"
+ #include "shell/dock/dock_icon.h"
+@@ -37,6 +39,63 @@
+ 
+ constexpr double kMenuArrowWidth = 14;
+ constexpr double kMenuArrowLength = 8;
++
++// DesktopEntry exposes actions but does not retain SingleMainWindow.
++bool singleWindowOnly(const base::DesktopEntry &entry)
++{
++    if (entry.bundle || entry.path.empty())
++        return false;
++    const base::Settings settings(entry.path);
++    return settings.boolValue("Desktop Entry/SingleMainWindow")
++            || settings.boolValue("Desktop Entry/X-GNOME-SingleWindow")
++            || settings.boolValue("Desktop Entry/X-Cutefish-SingleWindow");
++}
++
++bool isNewWindowLabel(const std::string &text)
++{
++    return text == tr("New Window") || base::strings::equalsIgnoreAsciiCase(text, "New Window")
++            || base::strings::equalsIgnoreAsciiCase(text, "New Empty Window");
++}
++
++// Prefer the application's own command and respect its disabled state.
++bool hasNewWindow(const compositor::MenuModel *menu)
++{
++    const auto *root = menu ? menu->item(0) : nullptr;
++    if (!root)
++        return false;
++    for (int32_t id : root->children) {
++        const auto *row = menu->item(id);
++        if (!row || !row->visible || row->separator || row->hasSubmenu)
++            continue;
++        if (isNewWindowLabel(compositor::plainMenuLabel(row->label)))
++            return true;
++    }
++    return false;
++}
++
++// Use the desktop entry parser for quoting and field codes. Never execute a
++// window's self-reported application ID or infer flags from its process.
++std::vector<std::string> newWindowCommand(const base::DesktopEntry &entry)
++{
++    for (const auto &action : entry.actions) {
++        const auto key = base::strings::toAsciiLower(action.id);
++        if (key != "new-window" && key != "new-empty-window" && key != "newwindow")
++            continue;
++        auto selected = entry;
++        selected.exec = action.exec;
++        auto command = selected.command();
++        if (!command.empty() && !command.front().empty())
++            return command;
++    }
++    // These native programs open a second window on ordinary launch but
++    // publish no desktop action. Unknown commands may just focus the app.
++    if (entry.id == "cutefish-terminal" || entry.id == "cutefish-filemanager") {
++        auto command = entry.command();
++        if (!command.empty() && (command.front() == entry.id || command.front() == "/usr/bin/" + entry.id))
++            return command;
++    }
++    return {};
++}
+ 
+ } // namespace
+ 
+@@ -148,8 +207,23 @@
+         }
+         if (!windows.empty())
+             menu->addSeparator();
+-        if (dockMenu && addDockMenuEntries(*menu, dockMenu, 0))
++        const auto entry = item.running && !item.missing && !item.uninstalled
++                ? m_shell->applications().byId(id) : nullptr;
++        const bool single = entry && singleWindowOnly(*entry);
++        if (dockMenu && addDockMenuEntries(*menu, dockMenu, 0, single))
+             menu->addSeparator();
++        if (entry && !single && !hasNewWindow(dockMenu.get())) {
++            auto command = newWindowCommand(*entry);
++            if (!command.empty()) {
++                menu->addItem(tr("New Window"), [this, entry, command = std::move(command)] {
++                    auto &apps = m_dock->applications();
++                    if (apps.hideLaunchpad)
++                        apps.hideLaunchpad();
++                    m_shell->launcher().launchCommand(command, entry->workingDirectory, entry->id);
++                });
++                menu->addSeparator();
++            }
++        }
+         if (item.pinnable() || (item.missing && item.isPinned)) {
+             const bool pinned = item.isPinned;
+             menu->addItem(pinned ? tr("Remove from Dock") : tr("Keep in Dock"), [&model, id, pinned] {
+@@ -202,7 +276,8 @@
+ }
+ 
+ // True when there were any.
+-bool DockWindow::addDockMenuEntries(ui::Menu &menu, const std::shared_ptr<compositor::MenuModel> &model, int32_t id)
++bool DockWindow::addDockMenuEntries(ui::Menu &menu, const std::shared_ptr<compositor::MenuModel> &model,
++                                    int32_t id, bool single)
+ {
+     const compositor::MenuItem *parent = model->item(id);
+     if (!parent)
+@@ -217,12 +292,14 @@
+             separatorPending = any;
+             continue;
+         }
++        const std::string label = compositor::plainMenuLabel(entry->label);
++        if (!entry->hasSubmenu && (single || !entry->enabled) && isNewWindowLabel(label))
++            continue;
+         if (std::exchange(separatorPending, false))
+             menu.addSeparator();
+-        const std::string label = compositor::plainMenuLabel(entry->label);
+         if (entry->hasSubmenu) {
+             ui::Menu *submenu = menu.addSubmenu(label);
+-            addDockMenuEntries(*submenu, model, child);
++            addDockMenuEntries(*submenu, model, child, single);
+         } else {
+             std::weak_ptr<compositor::MenuModel> weak = model;
+             const size_t index = menu.addItem(label, [weak, child] {
+--- a/dock_window.h
++++ b/dock_window.h
+@@ -204,7 +204,8 @@
+     void retire(DockIcon *icon);
+     void prepareDockMenu(const std::string &id, const std::shared_ptr<compositor::MenuModel> &dockMenu);
+     static void callLaunchpad(base::dbus::Connection *bus, const char *method);
+-    static bool addDockMenuEntries(ui::Menu &menu, const std::shared_ptr<compositor::MenuModel> &model, int32_t id);
++    static bool addDockMenuEntries(ui::Menu &menu, const std::shared_ptr<compositor::MenuModel> &model,
++                                   int32_t id, bool single);
+     void popupMenu(DockIcon *icon, std::unique_ptr<ui::Menu> menu);
+ 
+     Shell *m_shell;

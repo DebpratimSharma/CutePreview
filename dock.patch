@@ -1,0 +1,100 @@
+--- a/dock_tooltip.h
++++ b/dock_tooltip.h
+@@ -5,6 +5,7 @@
+ #ifndef CUTEFISH_SHELL_DOCK_DOCK_TOOLTIP_H_
+ #define CUTEFISH_SHELL_DOCK_DOCK_TOOLTIP_H_
+ 
++#include "dock_preview.h"
+ #include <memory>
+ #include <string>
+ 
+@@ -36,6 +37,8 @@
+     const std::string &text() const { return m_text; }
+     ui::Window *window() const { return m_window.get(); }
+ 
++    DockPreview preview;
++
+ private:
+     void place(const std::string &text, const base::PointF &target, double farSide, const ui::PointF &offset,
+                bool across, bool contained);
+--- a/dock_tooltip.cpp
++++ b/dock_tooltip.cpp
+@@ -22,13 +22,15 @@
+ namespace cutefish::shell {
+ 
+ DockTooltip::DockTooltip(DockWindow *dock, Shell *shell)
+-    : m_dock(dock)
++    : preview(dock, shell, this)
++    , m_dock(dock)
+     , m_shell(shell)
+ {
+ }
+ 
+ DockTooltip::~DockTooltip()
+ {
++    preview.hide();
+     m_window.reset();
+ }
+ 
+--- a/dock_window.cpp
++++ b/dock_window.cpp
+@@ -147,7 +147,12 @@
+     void hoverChanged() override
+     {
+         if (!isHovered()) {
+-            m_dock->hideTooltip();
++            if (m_dock->m_tooltip && m_dock->m_tooltip->preview.leave()) {
++                m_dock->m_tooltipHide.stop();
++                m_dock->m_tooltipOwner = nullptr;
++            } else {
++                m_dock->hideTooltip();
++            }
+             m_dock->pointerLeft();
+         }
+     }
+--- a/dock_window_interaction.cpp
++++ b/dock_window_interaction.cpp
+@@ -49,8 +49,12 @@
+     }
+     // The next item's enter arrives before this leave now that the slots
+     // touch, and it already owns the tooltip.
+-    if (m_tooltipOwner == icon)
+-        m_tooltipHide.start();
++    if (m_tooltipOwner == icon) {
++        if (m_tooltip->preview.leave())
++            m_tooltipOwner = nullptr;
++        else
++            m_tooltipHide.start();
++    }
+ }
+ 
+ void DockWindow::showTooltip(DockIcon *icon)
+@@ -60,6 +64,11 @@
+     m_tooltipOwner = icon;
+     const ui::RectF slot = icon->geometry();
+     const ui::RectF rect = icon->magnifiedIconRect();
++    const bool bottom = m_dock->settings().direction() == DockSettings::Bottom;
++    const double center = bottom ? slot.x + rect.x + rect.width / 2 : slot.y + rect.y + rect.height / 2;
++    if (m_tooltip->preview.arm(icon->kind() == DockIcon::Kind::Application ? icon->key() : std::string(),
++                               int(std::round(center)), int(farSide(icon))))
++        return;
+     m_tooltip->show(icon->toolTipText(),
+                     base::PointF(slot.x + rect.x + rect.width / 2, slot.y + rect.y + rect.height / 2),
+                     farSide(icon), icon->bounceOffset());
+@@ -94,12 +103,15 @@
+ {
+     m_tooltipHide.stop();
+     m_tooltipOwner = nullptr;
+-    if (m_tooltip)
++    if (m_tooltip) {
++        m_tooltip->preview.hide();
+         m_tooltip->hide();
++    }
+ }
+ 
+ void DockWindow::iconClicked(DockIcon *icon, int button)
+ {
++    hideTooltip();
+     switch (icon->kind()) {
+     case DockIcon::Kind::Application:
+         if (button == int(ui::MouseButton::Left))

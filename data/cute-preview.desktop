@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dock Previews
+Comment=Adjust the size of window previews in the Cutefish dock
+Exec=/usr/local/bin/cute-preview
+Icon=/usr/local/share/cute-preview/cute-preview.svg
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=Dock;Windows;Size;Thumbnails;Cutefish;
+StartupNotify=true
