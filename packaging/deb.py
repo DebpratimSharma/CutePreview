@@ -7,7 +7,7 @@ import tempfile
 
 from identify import digest, known
 
-version = "1.1.0"
+version = "1.2.0"
 output = Path(f"build/cute-preview_{version}_amd64.deb")
 output.parent.mkdir(exist_ok=True)
 variants = {rev: (name, sha) for name, rev, sha in known()}

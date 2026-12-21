@@ -88,25 +88,29 @@ static int centered(int c, int length, int start, int limit)
 }
 
 bool cp_layout(struct cp_grid *g, int width, int total, int page, enum cp_edge edge, struct cp_rect work,
-               int center, int side)
+               int center, int side, bool captions, const struct cp_rect *sizes)
 {
     *g = (struct cp_grid){0};
     if (total < 1)
         return false;
     bool bottom = edge == CP_BOTTOM;
-    int maxw = bottom ? work.w : edge == CP_LEFT ? work.x + work.w - side - 6 : side - 6 - work.x;
-    int maxh = bottom ? side - 6 - work.y : work.h;
+    int maxw = bottom            ? work.w
+               : edge == CP_LEFT ? work.x + work.w - side - CP_DOCK_GAP
+                                 : side - CP_DOCK_GAP - work.x;
+    int maxh = bottom ? side - CP_DOCK_GAP - work.y : work.h;
+    maxh -= CP_HEADER;
+    int label = captions ? CP_CAPTION : 0;
     int footer = 0, tw, th, capacity;
     for (;;) {
-        tw = smaller(width, smaller(maxw - CP_PAD * 2, (maxh - CP_PAD * 2 - CP_CAPTION - footer) * 8 / 5));
+        tw = smaller(width, smaller(maxw - CP_PAD * 2, (maxh - CP_PAD * 2 - label - footer) * 8 / 5));
         if (tw < 96)
             return false;
-        th = tw * 5 / 8 + CP_CAPTION;
+        th = tw * 5 / 8 + label;
         int room = bottom ? maxw : maxh - footer;
         capacity = smaller(CP_PAGE, (room - CP_PAD * 2 + CP_GAP) / ((bottom ? tw : th) + CP_GAP));
         if (total <= capacity || footer)
             break;
-        footer = 30;
+        footer = CP_FOOTER;
     }
     if (capacity < 1)
         return false;
@@ -117,12 +121,39 @@ bool cp_layout(struct cp_grid *g, int width, int total, int page, enum cp_edge e
     g->count = smaller(slots, total - g->first);
     struct cp_rect *p = &g->popup;
     p->w = CP_PAD * 2 + tw + (bottom ? (slots - 1) * (tw + CP_GAP) : 0);
-    p->h = CP_PAD * 2 + th + footer + (bottom ? 0 : (slots - 1) * (th + CP_GAP));
-    p->x = bottom ? centered(center, p->w, work.x, work.w) : edge == CP_LEFT ? side + 6 : side - 6 - p->w;
-    p->y = bottom ? side - 6 - p->h : centered(center, p->h, work.y, work.h);
+    p->h = CP_PAD * 2 + CP_HEADER + th + footer + (bottom ? 0 : (slots - 1) * (th + CP_GAP));
+    // Fit unpaged groups to their windows. In a row, all titles share a
+    // baseline. A paged group keeps its footprint so its arrows never move.
+    int spans[CP_PAGE];
+    for (int i = 0; i < g->count; ++i)
+        spans[i] = bottom ? tw : th;
+    if (sizes && !footer) {
+        int cross = 0, length = (slots - 1) * CP_GAP;
+        for (int i = 0; i < slots; ++i) {
+            struct cp_rect image = {0, 0, tw, th - label};
+            if (sizes[i].w > 0 && sizes[i].h > 0)
+                image = cp_fit(image, sizes[i].w, sizes[i].h);
+            int w = larger(96, image.w), h = larger(60, image.h) + label;
+            spans[i] = bottom ? w : h;
+            cross = larger(cross, bottom ? h : w);
+            length += spans[i];
+        }
+        p->w = CP_PAD * 2 + (bottom ? length : cross);
+        p->h = CP_PAD * 2 + CP_HEADER + (bottom ? cross : length);
+    }
+    p->x = bottom            ? centered(center, p->w, work.x, work.w)
+           : edge == CP_LEFT ? side + CP_DOCK_GAP
+                             : side - CP_DOCK_GAP - p->w;
+    p->y = bottom ? side - CP_DOCK_GAP - p->h : centered(center, p->h, work.y, work.h);
+    // Keep the pager stationary and center the shorter final row or column.
+    int pos = (slots - g->count) * ((bottom ? tw : th) + CP_GAP) / 2;
     for (int i = 0; i < g->count; i++) {
-        int pos = i * (bottom ? tw + CP_GAP : th + CP_GAP);
-        g->tile[i] = (struct cp_rect){CP_PAD + (bottom ? pos : 0), CP_PAD + (bottom ? 0 : pos), tw, th};
+        g->tile[i] = (struct cp_rect){CP_PAD + (bottom ? pos : 0), CP_PAD + CP_HEADER + (bottom ? 0 : pos),
+                                      bottom ? spans[i] : p->w - 2 * CP_PAD,
+                                      bottom ? p->h - CP_HEADER - 2 * CP_PAD - footer : spans[i]};
+        pos += spans[i] + CP_GAP;
+        g->image[i] = g->tile[i];
+        g->image[i].h -= label;
     }
     return true;
 }
@@ -134,7 +165,8 @@ struct cp_hit cp_hit_test(const struct cp_grid *g, double x, double y)
         double dx = x - r.x, dy = y - r.y;
         if (dx < 0 || dx >= r.w || dy < 0 || dy >= r.h)
             continue;
-        double u = dx - 17, v = dy - 17;
+        double u = x - g->image[i].x - CP_CLOSE_OFFSET;
+        double v = y - g->image[i].y - CP_CLOSE_OFFSET;
         return (struct cp_hit){u * u + v * v <= 13 * 13 ? CP_CLOSE : CP_ACTIVATE, i};
     }
     if (g->total > g->capacity && y >= g->popup.h - 36 && y < g->popup.h - 4) {
@@ -171,7 +203,7 @@ struct cp_rect cp_capture_size(struct cp_rect tile, double scale, int width, int
     // Bound GPU readback and retained pixels on HiDPI screens.
     double ratio = fmin(1.5, fmax(1.0, scale));
     tile.w = (int)(tile.w * ratio);
-    tile.h = (int)((tile.h - CP_CAPTION) * ratio);
+    tile.h = (int)((tile.h) * ratio);
     return cp_fit(tile, width, height);
 }
 

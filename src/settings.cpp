@@ -2,6 +2,7 @@
 #include "ui/application.h"
 #include "ui/button.h"
 #include "ui/image.h"
+#include "ui/icon_image.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/slider.h"
@@ -18,18 +19,24 @@ class Preferences final : public View
     int width = cp_read_width();
     Label *value, *hint, *caption;
     Slider *slider;
+    IconImage *icon;
+    RectF card;
 
     void update(int w)
     {
         width = w;
         slider->setValue(w);
         value->setText(std::to_string(w) + " px");
-        caption->setGeometry({20, 172 + w * 5.0 / 16, 416, CP_CAPTION});
+        double height = w * 5 / 8 + 2 * CP_PAD + CP_HEADER;
+        card = {228 - w * .5 - double(CP_PAD), 189 - height * .5, double(w + 2 * CP_PAD), height};
+        double left = card.x + double(CP_PAD), top = card.y + double(CP_PAD);
+        icon->setGeometry({left, top, 18, 18});
+        caption->setGeometry({left + 24, top - 1, w - 24., 20});
         requestPaint();
     }
     void save()
     {
-        hint->setText(cp_save_width(width) ? "Changes apply the next time you hover over a dock icon."
+        hint->setText(cp_save_width(width) ? "Hover over a dock icon to see the new size."
                                            : "Couldn’t save the size. Check your config folder.");
     }
     Label *label(std::string text, RectF r, Label::TextAlignment align = Label::TextAlignment::Left)
@@ -49,7 +56,11 @@ class Preferences final : public View
         header->setMaximizeEnabled(false);
         header->setButtonsCentered(true);
         label("Dock Previews", {96, 0, 264, 44}, Label::TextAlignment::Center)->setWeight(650);
-        caption = label("Home", {}, Label::TextAlignment::Center);
+        icon = addChild<IconImage>("cutefish-filemanager", 36);
+        icon->setFallbackName("folder");
+        caption = label("Files", {});
+        caption->setFontSize(13);
+        caption->setWeight(600);
         label("Preview width", {36, 344, 190, 26})->setWeight(600);
         value = label("", {290, 344, 130, 26}, Label::TextAlignment::Right);
         slider = addChild<Slider>();
@@ -72,7 +83,7 @@ class Preferences final : public View
             update(CP_DEFAULT);
             save();
         };
-        hint = label("Changes apply the next time you hover over a dock icon.", {22, 421, 315, 48});
+        hint = label("Hover over a dock icon to see the new size.", {22, 421, 315, 48});
         hint->setWrap(true);
         hint->setFontSize(12);
         update(width);
@@ -82,10 +93,10 @@ class Preferences final : public View
         const auto &t = Theme::current();
         auto ink = t.text;
         p.drawSmoothRectangle({20, 334, 416, 82}, 15, t.secondBackground, 1, ink.withAlpha(.06));
-        double w = width, h = w * 5 / 8, x = 228 - w / 2, y = 172 - h / 2;
-        RectF card{x - 10, y - 10, w + 20, h + 48};
-        p.drawShadow(card, 18, 9, Color::fromArgb(0x21000000), {0, 4});
-        p.drawSmoothRectangle(card, 18, t.secondBackground, 1, ink.withAlpha(.08));
+        double w = width, h = w * 5 / 8, x = card.x + double(CP_PAD),
+               y = card.y + double(CP_PAD + CP_HEADER);
+        p.drawShadow(card, CP_RADIUS, 9, Color::fromArgb(0x21000000), {0, 4});
+        p.drawSmoothRectangle(card, CP_RADIUS, t.secondBackground, 1, ink.withAlpha(.08));
         RectF body{x, y, w, h};
         p.save();
         p.clipRoundedRect(body, 10, Corners::Continuous);

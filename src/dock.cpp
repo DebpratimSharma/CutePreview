@@ -17,11 +17,13 @@
 #include "ui/embedded_window.h"
 #include "ui/event.h"
 #include "ui/image.h"
+#include "ui/icon_image.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "wm/window.h"
 #include "wm/window_manager.h"
+#include <algorithm>
 #include <cmath>
 #include <chrono>
 
@@ -63,13 +65,23 @@ class DockPreview::Strip final : public ui::View
     base::Subscription frame;
     int nextImage = 0;
 
-    void caption(const std::string &title, ui::RectF r)
+    void caption(const std::string &title, ui::RectF r, bool heading = false)
     {
         auto label = addChild<ui::Label>(title);
         label->setGeometry(r);
         label->setElide(ui::Label::Elide::Middle);
-        label->setTextAlignment(ui::Label::TextAlignment::Center);
+        label->setFontSize(heading ? 13 : 12);
+        label->setWeight(heading ? 600 : 500);
+        label->setTextAlignment(heading ? ui::Label::TextAlignment::Left
+                                        : ui::Label::TextAlignment::Center);
         label->setVerticallyCentered(true);
+    }
+
+    void fitImage(int i)
+    {
+        auto &image = items[i].image;
+        if (!image.isNull())
+            grid.image[i] = cp_fit(grid.image[i], image.width(), image.height());
     }
 
     void capture(render::Renderer &renderer)
@@ -86,15 +98,16 @@ class DockPreview::Strip final : public ui::View
                 continue;
             auto ctx = renderer.outputContext();
             const auto bounds = w->bounds();
-            const auto fit = cp_capture_size(grid.tile[i], ctx.scale, bounds.width(), bounds.height());
+            const auto fit = cp_capture_size(grid.image[i], ctx.scale, bounds.width(), bounds.height());
             ctx.logicalViewport = bounds;
             ctx.nativeTargetSize = {fit.w, fit.h};
             ctx.nativeContentRect = base::Rect(base::Point(), ctx.nativeTargetSize);
             ctx.scale = double(fit.w) / bounds.width();
             ctx.transform = 0;
             // Capture the window contents without sampling or advancing the opening fade.
-            item.image = pixels(
-                renderer.captureImage(ctx, ctx.nativeTargetSize, [&] { w->node()->renderForCapture(renderer); }));
+            item.image = pixels(renderer.captureImage(ctx, ctx.nativeTargetSize,
+                                                      [&] { w->node()->renderForCapture(renderer); }));
+            fitImage(i);
             requestPaint();
             break;
         }
@@ -143,17 +156,15 @@ class DockPreview::Strip final : public ui::View
     {
         const auto &t = ui::Theme::current();
         auto transparent = ui::Color::fromArgb(0);
-        p.drawSmoothRectangle(localRect(), 18, t.background.withAlpha(.55), 1, t.text.withAlpha(.12));
+        p.drawSmoothRectangle(localRect(), CP_RADIUS, t.background.withAlpha(.46), 1,
+                              t.text.withAlpha(.14));
         for (int i = 0; i < grid.count; ++i) {
             const auto &item = items[i];
-            cp_rect r = grid.tile[i];
-            auto tile = rect(r);
+            auto &r = grid.image[i];
             bool hover = i == hot.index;
-            p.drawSmoothRectangle(tile, 12, t.highlight.withAlpha(hover ? .16 : 0),
-                                  hover || item.active ? 1.5 : 0, t.highlight.withAlpha(hover ? .95 : .48));
-            r.h -= CP_CAPTION;
             if (!item.image.isNull()) {
-                auto target = rect(cp_fit(r, item.image.width(), item.image.height()));
+                auto target = rect(r);
+                p.drawShadow(target, 10, 3, ui::Color::fromArgb(0x25000000), {0, 1});
                 p.save();
                 p.clipRoundedRect(target, 10, ui::Corners::Continuous);
                 p.drawImage(item.image, target);
@@ -167,15 +178,20 @@ class DockPreview::Strip final : public ui::View
                 p.drawSmoothRectangle({x - 19, y - 14, 38, 28}, 6, transparent, 2, t.text.withAlpha(.32));
                 p.drawSmoothRectangle({x - 18, y - 7, 36, 2}, 1, t.text.withAlpha(.32));
             }
+            if (hover || item.active) {
+                // Surround the image without covering its contents or the title.
+                ui::RectF ring{r.x - 3., r.y - 3., r.w + 6., r.h + 6.};
+                p.drawSmoothRectangle(ring, 13, transparent, hover ? 2 : 1,
+                                      t.highlight.withAlpha(hover ? .92 : .42));
+            }
             if (hover) {
-                double x = r.x + 17, y = r.y + 17;
-                ui::RectF plate{x - 11, y - 11, 22, 22};
-                p.drawShadow(plate, 11, 3, ui::Color::fromArgb(0x55000000), {0, 1});
-                p.drawRoundedRect(plate, {11},
-                                  ui::Color::rgb(hot.action == CP_CLOSE ? 0xe33340 : 0xff535d));
+                double x = r.x + CP_CLOSE_OFFSET, y = r.y + CP_CLOSE_OFFSET;
+                ui::RectF plate{x - 9, y - 9, 18, 18};
+                p.drawShadow(plate, 9, 3, ui::Color::fromArgb(0x55000000), {0, 1});
+                p.drawRoundedRect(plate, {9}, ui::Color::rgb(hot.action == CP_CLOSE ? 0xe33340 : 0xff535d));
                 for (double sign : {-1., 1.})
-                    p.drawLine({x - 4, y - 4 * sign}, {x + 4, y + 4 * sign}, ui::Color::rgb(0xffffff),
-                               1.8 * p.scale());
+                    p.drawLine({x - 3.5, y - 3.5 * sign}, {x + 3.5, y + 3.5 * sign},
+                               ui::Color::rgb(0xffffff), 1.8 * p.scale());
             }
         }
         if (grid.total > grid.capacity) {
@@ -192,9 +208,17 @@ class DockPreview::Strip final : public ui::View
     }
 
   public:
-    Strip(DockPreview *o, cp_grid g, const std::vector<DockModel::WindowInfo> &list) : owner(o), grid(g)
+    Strip(DockPreview *o, cp_grid g, const std::vector<DockModel::WindowInfo> &list, const DockItem &app,
+          bool captions)
+        : owner(o), grid(g)
     {
         setTracksHover(true);
+
+        auto icon = addChild<ui::IconImage>(app.iconName, 36);
+        icon->setFallbackName("application-x-desktop");
+        icon->setGeometry({CP_PAD, CP_PAD, 18, 18});
+        caption(app.visibleName.empty() ? app.id : app.visibleName,
+                {CP_PAD + 24, CP_PAD - 1, double(grid.popup.w - 2 * CP_PAD - 24), 20}, true);
 
         items.reserve(grid.count);
         for (int i = 0; i < grid.count; ++i) {
@@ -202,8 +226,11 @@ class DockPreview::Strip final : public ui::View
             auto &item = items.emplace_back(info.id, info.active, ui::Image{});
             if (auto saved = owner->shell->taskWindows().minimizedSnapshot(info.id))
                 item.image = pixels(*saved);
+            fitImage(i);
             auto r = rect(grid.tile[i]);
-            caption(info.title, {r.x + 8, r.bottom() - double(CP_CAPTION), r.width - 16, CP_CAPTION});
+            if (captions)
+                caption(info.title,
+                        {r.x + 4, r.bottom() - double(CP_CAPTION) + 3, r.width - 8, CP_CAPTION});
         }
         if (grid.total > grid.capacity)
             caption(std::to_string(grid.first / grid.capacity + 1) + " / " +
@@ -303,16 +330,35 @@ void DockPreview::deferPage(int next)
 
 void DockPreview::present()
 {
-    auto list = dock->dock().applications().windows(key);
+    auto &model = dock->dock().applications();
+    int row = model.indexOf(key);
+    if (row < 0)
+        return hide();
+    const auto &app = model.at(row);
+    auto list = model.windows(key);
+    bool captions = std::any_of(list.begin(), list.end(), [&](const auto &w) {
+        return !w.title.empty() && w.title != app.visibleName;
+    });
     auto output = shell->output({});
     if (list.empty() || !output || dock->openMenu() || dock->isDraggingIcon())
         return hide();
     auto area = shell->workArea(*output);
     auto parent = dock->window()->geometry();
+    cp_rect sizes[CP_PAGE]{};
+    if (list.size() <= CP_PAGE) {
+        for (size_t i = 0; i < list.size(); ++i) {
+            auto id = list[i].id;
+            if (auto saved = shell->taskWindows().minimizedSnapshot(id))
+                sizes[i] = {0, 0, saved->width(), saved->height()};
+            else if (auto task = shell->taskWindows().window(id))
+                sizes[i] = {0, 0, task->geometry.width(), task->geometry.height()};
+        }
+    }
     cp_grid grid;
-    if (!cp_layout(
-            &grid, cp_read_width(), int(list.size()), page, cp_edge(dock->dock().settings().direction()),
-            {area.x() - parent.x(), area.y() - parent.y(), area.width(), area.height()}, center, side))
+    if (!cp_layout(&grid, cp_read_width(), int(list.size()), page,
+                   cp_edge(dock->dock().settings().direction()),
+                   {area.x() - parent.x(), area.y() - parent.y(), area.width(), area.height()}, center,
+                   side, captions, sizes))
         return hide();
     page = grid.first / grid.capacity;
     const auto box = rect(grid.popup);
@@ -329,7 +375,7 @@ void DockPreview::present()
         added = shell->taskWindows().windowAdded.connect(refresh);
         outputs = shell->outputsChanged.connect([this] { hide(); });
     }
-    popup->setContentView(std::make_unique<Strip>(this, grid, list));
+    popup->setContentView(std::make_unique<Strip>(this, grid, list, app, captions));
     popup->resize({box.width, box.height});
     popup->setPopupPlacement(placement);
     popup->show();
@@ -339,7 +385,7 @@ void DockPreview::present()
     ui::BubbleShape shape;
     shape.width = box.width;
     shape.height = box.height;
-    shape.radius = 18;
+    shape.radius = CP_RADIUS;
     shape.arrowEdge = ui::BubbleShape::Edge::None;
     shape.continuousCorners = true;
     bool dark = ui::Theme::current().darkMode;

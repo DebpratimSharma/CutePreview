@@ -52,7 +52,8 @@ TEST_F(ShellComponentsTest, CutePreviewGroupedActivateAndClose)
     EXPECT_EQ("activate " + std::to_string(list[0].id), windows->requests.back());
     ASSERT_TRUE(hover());
     r = box();
-    click(5, r.x() + CP_PAD + CP_DEFAULT + CP_GAP + 17, r.y() + CP_PAD + 17, BTN_LEFT);
+    click(5, r.x() + CP_PAD + CP_DEFAULT + CP_GAP + CP_CLOSE_OFFSET,
+          r.y() + CP_HEADER + CP_PAD + CP_CLOSE_OFFSET, BTN_LEFT);
     ASSERT_TRUE(test::runUntil([&] { return !preview.window(); }));
     ASSERT_EQ(2u, windows->requests.size());
     EXPECT_EQ("close " + std::to_string(list[1].id), windows->requests.back());
@@ -165,8 +166,8 @@ TEST_F(ShellComponentsTest, CutePreviewOffscreenPixels)
     frame();
     auto result = preview.window()->grab();
     EXPECT_TRUE(result.savePng("build/thumbnail.png"));
-    EXPECT_GT(result.pixel(130, 25).a, 245);
-    EXPECT_GT(result.pixel(130, 25).g, 210);
+    EXPECT_GT(result.pixel(130, CP_HEADER + 25).a, 245);
+    EXPECT_GT(result.pixel(130, CP_HEADER + 25).g, 210);
     manager.destroyWindow(w);
 }
 
@@ -201,8 +202,8 @@ TEST_F(ShellComponentsTest, CutePreviewPagesAndSize)
         return shell->host()->windowFor(static_cast<ui::EmbeddedWindow *>(preview.window()))->geometry();
     };
     auto r = geometry();
-    EXPECT_EQ(340, r.width());
-    int n = (r.height() - 2 * CP_PAD - 30 + CP_GAP) / (200 + CP_CAPTION + CP_GAP);
+    EXPECT_EQ(320 + CP_PAD * 2, r.width());
+    int n = (r.height() - 2 * CP_PAD - CP_HEADER - CP_FOOTER + CP_GAP) / (200 + CP_CAPTION + CP_GAP);
     EXPECT_GE(n, 1);
     EXPECT_LE(n, 6);
     click(2, r.x() + r.width() / 2 + 52, r.bottom() - 20, BTN_LEFT);

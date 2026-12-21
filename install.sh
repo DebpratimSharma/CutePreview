@@ -13,6 +13,7 @@ fi
 
 [ "$#" -le 1 ] || usage
 action=${1:-install}
+pkg=cute-preview_1.2.0_amd64.deb
 case "$action" in install|remove) ;; *) usage ;; esac
 as_root() {
     if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
@@ -23,17 +24,18 @@ if [ "$action" = remove ]; then
     else
         as_root sh packaging/apply.sh '' remove
     fi
-elif [ -f build/targets ]; then
+elif [ -f build/targets ] && [ ! -f "build/$pkg" ]; then
     as_root sh packaging/apply.sh '' install
 else
     # Source checkouts can use the published, checksum-pinned package.
-    pkg=cute-preview_1.1.0_amd64.deb
     dir=$(mktemp -d)
     trap 'rm -f "$dir/$pkg"; rmdir "$dir"' EXIT
     if [ -f "$pkg" ]; then
         cp "$pkg" "$dir/$pkg"
+    elif [ -f "build/$pkg" ]; then
+        cp "build/$pkg" "$dir/$pkg"
     else
-        url="https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/v1.1.0/$pkg"
+        url="https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/v1.2.0/$pkg"
         if command -v curl >/dev/null 2>&1; then
             curl --proto '=https' --proto-redir '=https' -fLsS --retry 2 -o "$dir/$pkg" "$url"
         else

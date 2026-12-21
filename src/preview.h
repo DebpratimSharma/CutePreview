@@ -11,9 +11,14 @@ enum {
     CP_MAX = 384,
     CP_DEFAULT = 240,
     CP_STEP = 16,
-    CP_PAD = 10,
-    CP_GAP = 6,
-    CP_CAPTION = 28,
+    CP_PAD = 12,
+    CP_GAP = 12,
+    CP_HEADER = 28,
+    CP_CAPTION = 24,
+    CP_FOOTER = 32,
+    CP_RADIUS = 20,
+    CP_CLOSE_OFFSET = 16,
+    CP_DOCK_GAP = 8,
     CP_PAGE = 6,
     CP_DELAY_MS = 280,
     CP_LEAVE_MS = 320
@@ -24,7 +29,7 @@ struct cp_rect {
     int x, y, w, h;
 };
 struct cp_grid {
-    struct cp_rect popup, tile[CP_PAGE];
+    struct cp_rect popup, tile[CP_PAGE], image[CP_PAGE];
     int count, first, total, capacity;
 };
 struct cp_hit {
@@ -35,7 +40,7 @@ struct cp_hit {
 int cp_read_width(void);
 bool cp_save_width(int width);
 bool cp_layout(struct cp_grid *g, int width, int total, int page, enum cp_edge edge, struct cp_rect work,
-               int center, int side);
+               int center, int side, bool captions, const struct cp_rect *sizes);
 struct cp_hit cp_hit_test(const struct cp_grid *g, double x, double y);
 struct cp_hit cp_release(const struct cp_grid *g, struct cp_hit *pressed, double x, double y);
 struct cp_rect cp_capture_size(struct cp_rect tile, double scale, int width, int height);

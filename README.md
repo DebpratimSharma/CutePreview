@@ -13,16 +13,16 @@ Hover over a running app in the **Cutefish 1.0 Wayland dock** to see its open wi
 | ![New Window in the Files dock menu](docs/screenshots/new-window.png) | ![Dock Previews settings with the width set to 288 pixels](docs/screenshots/settings.png) |
 | Right-click a running app and choose **New Window** when available. | Open **Dock Previews** from the launcher. Drag the slider and hover again to see the change. |
 
-The screenshots show a private Cutefish session with sample folders and files.
+The app icon and name appear once above the previews. Individual titles appear when they add information. The screenshots show a private Cutefish session with sample folders and files.
 
 ## Install or update
 
-**[Download CutePreview 1.1.0 for Cutefish 1.0 (amd64)](https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/v1.1.0/cute-preview_1.1.0_amd64.deb)** · [SHA-256](packaging/release.sha256)
+**[Download CutePreview 1.2.0 for Cutefish 1.0 (amd64)](https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/v1.2.0/cute-preview_1.2.0_amd64.deb)** · [SHA-256](packaging/release.sha256)
 
 Open a terminal in the download folder and run
 
 ```sh
-sudo apt install ./cute-preview_1.1.0_amd64.deb
+sudo apt install ./cute-preview_1.2.0_amd64.deb
 ```
 
 Save your work, sign out and sign back in. Previews start with the dock. Open **Dock Previews** from the launcher to change their size.
@@ -44,22 +44,26 @@ The installer saves the first original executable in `/var/lib/cute-preview/cute
 
 ## Supported desktops
 
-The Debian package includes four separate builds for Cutefish 1.0 Wayland on x86-64.
+The Debian package includes five separate builds for Cutefish 1.0 Wayland on x86-64.
 
 | Desktop | Tested original builds |
 | --- | --- |
-| Clean [Cutefish OS](https://github.com/cutefishos/cutefish-compositor) | Stock packages [702ac6c](https://github.com/cutefishos/cutefish-compositor/commit/702ac6cd2cf00cf27524b74dbba31790973aee96) and [17cecd8](https://github.com/cutefishos/cutefish-compositor/commit/17cecd88a32a698d57d249eaeccf076e9a41c731) |
+| Clean [Cutefish OS](https://github.com/cutefishos/cutefish-compositor) | Stock packages [8645efb](https://github.com/cutefishos/cutefish-compositor/commit/8645efb2614b97fb527746e333ab27c5d6e6ecfd), [702ac6c](https://github.com/cutefishos/cutefish-compositor/commit/702ac6cd2cf00cf27524b74dbba31790973aee96) and [17cecd8](https://github.com/cutefishos/cutefish-compositor/commit/17cecd88a32a698d57d249eaeccf076e9a41c731) |
 | [CustomRes by selahaddinFurkanYildirim](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes) | [fork-2026.12.20c](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes/releases/tag/fork-2026.12.20c) and the maintainer’s [41ec9bb](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes/commit/41ec9bbe811baafa0105c75c040132768bf71cbe) build |
 
-[CustomRes](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes) is the compositor used by CutePreview’s maintainer. Installing it is optional.
+CutePreview supports both stock Cutefish and the [CustomRes fork](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes). You can keep your existing compositor variant.
 
 The package recognizes [exact executable hashes](packaging/targets). An unknown build stops installation before the compositor is replaced. Nightly updates and local recompiles can change that hash. Remove CutePreview before switching forks or upgrading the compositor. The installer leaves your APT holds unchanged.
+
+### If previews disappear after a system update
+
+An update to `cutefish-compositor` can replace the patched executable. Run `sha256sum /usr/bin/cutefish-compositor` and check the [supported builds](packaging/targets). If the stock package has replaced CutePreview, remove the old CutePreview package and install the matching release. For other nightlies, see [building from source](#other-stock-nightlies).
 
 ## Using the dock
 
 - **Switch windows.** Hover for 280 ms. Click a thumbnail to activate or restore its window. Use the arrows for more windows. Move away to dismiss.
 - **Open a new window.** CutePreview uses the app's own menu or desktop action. Cutefish Files and Terminal also support an ordinary second launch. Apps declaring `SingleMainWindow=true`, `X-GNOME-SingleWindow=true` or `X-Cutefish-SingleWindow=true` skip this option. Without a known way to open another window, CutePreview omits the shortcut. Inactive apps keep **Open**.
-- **Change the width.** Pick 160–384 logical pixels in steps of 16. **Reset** restores 240. Settings live in `$XDG_CONFIG_HOME/cute-preview.conf` or `~/.config/cute-preview.conf`.
+- **Change the width.** Narrower windows keep their proportions. Pick a maximum of 160–384 logical pixels in steps of 16. **Reset** restores 240. Settings live in `$XDG_CONFIG_HOME/cute-preview.conf` or `~/.config/cute-preview.conf`.
 
 ## Build from source
 
@@ -104,9 +108,9 @@ The build applies [dock.patch](dock.patch) and [new-window.patch](new-window.pat
 | `make regression` | Adds upstream shell tests and isolated Wayland sessions. Requires D-Bus, local sockets, Cutefish Terminal, Files and Text Editor. |
 | `make package` | Runs `make test` and creates a portable archive for the selected tree under `build/`. |
 
-To assemble the multi-build Debian package, run `make regression` in four separate CutePreview trees, one per [target revision](packaging/targets). Pass those four project paths to `python3 packaging/deb.py`. Run `sh tests/deb.sh PACKAGE.deb ORIGINAL...` with the four original executables to check installation, reinstall and removal using fakeroot and a temporary dpkg database.
+To assemble the multi-build Debian package, run `make regression` in separate CutePreview trees, one per [target revision](packaging/targets). Pass those project paths to `python3 packaging/deb.py`. Run `sh tests/deb.sh PACKAGE.deb ORIGINAL...` with the corresponding original executables to check installation, reinstall and removal using fakeroot and a temporary dpkg database.
 
-Release tests use software rendering and isolated installation directories. They do not simulate a hardware login or every graphics driver.
+Release tests use offscreen rendering and isolated installation directories. They do not simulate a hardware login or every graphics driver.
 
 ## How previews work
 
