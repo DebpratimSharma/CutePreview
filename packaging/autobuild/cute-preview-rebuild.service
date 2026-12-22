@@ -21,7 +21,10 @@ UMask=0077
 Nice=10
 CPUWeight=20
 TimeoutStartSec=45min
-# Only these two local management steps run with privileges.
+# Run only after prepare has confirmed a rebuild. Notification failures are harmless.
 ExecCondition=+/usr/bin/python3 -I /usr/lib/cute-preview-autobuild/manager.py prepare
+ExecStartPre=-+/usr/bin/python3 -I /usr/lib/cute-preview-autobuild/notify.py start
 ExecStart=/bin/sh /usr/lib/cute-preview-autobuild/build.sh /run/cute-preview-job /run/cute-preview-build /usr/lib/cute-preview-autobuild/project
 ExecStartPost=+/usr/bin/python3 -I /usr/lib/cute-preview-autobuild/manager.py activate
+ExecStartPost=-+/usr/bin/python3 -I /usr/lib/cute-preview-autobuild/notify.py ready
+ExecStopPost=-+/usr/bin/python3 -I /usr/lib/cute-preview-autobuild/notify.py failed

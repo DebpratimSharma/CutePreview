@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 here = Path("packaging/autobuild")
-version = "1.0.0"
+version = "1.1.0"
 output = Path(f"build/cute-preview-autobuild_{version}_amd64.deb")
 deps = ["cute-preview (>= 1.2.0)", "systemd", "init-system-helpers", "ca-certificates",
         "dbus-daemon", "libgl1-mesa-dri", "libegl-mesa0"]
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(dir="build") as tmp:
     for suffix in ["service", "timer"]:
         name = f"cute-preview-rebuild.{suffix}"
         copy(here / name, units / name)
-    for name in ["manager.py", "build.sh"]:
+    for name in ["manager.py", "build.sh", "notify.py"]:
         copy(here / name, app / name)
     for pattern in ["Makefile", "dock.patch", "new-window.patch", "link.py", "src/*.cpp",
                     "src/*.h", "src/*.c", "data/cute-preview.*", "tests/core.c",
@@ -55,6 +55,7 @@ Homepage: https://github.com/DebpratimSharma/CutePreview
 Description: Rebuild CutePreview after stock Cutefish 1.0 nightly updates
  Downloads matching Cutefish sources from GitHub after compositor updates,
  builds and tests the bundled dock patches and refreshes the rollback copy.
+ Shows native rebuild notifications in active Cutefish sessions.
  Requires systemd and network access. Affects all users at next login.
 """)
     subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, output], check=True)

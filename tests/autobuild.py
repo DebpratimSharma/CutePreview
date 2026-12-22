@@ -1,13 +1,17 @@
 """Run the privileged rebuild logic as an ordinary user in a disposable root."""
 import hashlib
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging/autobuild"))
 import manager
+import notify
 
 STOCK = b"new stock compositor"
 OLD = b"previous stock compositor"
@@ -100,6 +104,52 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(self.binary.read_bytes(), STOCK)
         self.assertEqual(self.app.read_bytes(), b"previous app")
         self.assertEqual((self.state / manager.BACKUP).read_bytes(), OLD)
+
+
+class NotificationTest(unittest.TestCase):
+    def test_active_cutefish_desktops_only(self):
+        sessions = [{"class": "user", "session": str(i), "uid": uid}
+                    for i, uid in enumerate([1000, 1000, 1001, 1002, 1003, 1004])]
+        info = "User={}\nActive=yes\nRemote=no\nType=wayland\nDesktop=Cutefish"
+        with mock.patch.object(notify, "loginctl", side_effect=[
+            json.dumps(sessions), info.format(1000), info.format(1000),
+            info.format(1001).replace("Active=yes", "Active=no"),
+            info.format(1002).replace("Remote=no", "Remote=yes"),
+            info.format(1003).replace("Cutefish", "Other"),
+            subprocess.CalledProcessError(1, "loginctl")
+        ]):
+            self.assertEqual(notify.desktops(), {1000})
+
+    @mock.patch.object(notify, "send")
+    @mock.patch.object(notify, "desktops", return_value={1000})
+    def test_failure_only_after_unsuccessful_service(self, desktops, send):
+        for result in ["success", "exec-condition"]:
+            with mock.patch.dict(os.environ, SERVICE_RESULT=result):
+                notify.notify("failed")
+        desktops.assert_not_called()
+        with mock.patch.dict(os.environ, SERVICE_RESULT="exit-code"):
+            notify.notify("failed")
+        send.assert_called_once_with(1000, "failed")
+
+    @mock.patch.object(notify.subprocess, "run")
+    @mock.patch.object(notify.pwd, "getpwuid", return_value=mock.Mock(pw_gid=1001))
+    def test_user_bus_and_icon(self, account, run):
+        for event in ("start", "ready", "failed"):
+            notify.send(1000, event)
+            args, options = run.call_args
+            self.assertIn("--address=unix:path=/run/user/1000/bus", args[0])
+            self.assertIn("org.freedesktop.Notifications", args[0])
+            self.assertIn("/usr/local/share/cute-preview/cute-preview.svg", args[0])
+            self.assertIn(notify.MESSAGES[event][0], args[0])
+            self.assertEqual((options["user"], options["group"], options["extra_groups"]),
+                             (1000, 1001, []))
+
+    @mock.patch.object(notify, "desktops", return_value=[1000, 1001])
+    @mock.patch.object(notify, "send", side_effect=[OSError("offline"), None])
+    def test_unreachable_session_does_not_block_others(self, send, desktops):
+        with mock.patch("sys.stderr"):
+            notify.notify("ready")
+        self.assertEqual(send.call_args_list, [mock.call(1000, "ready"), mock.call(1001, "ready")])
 
 
 if __name__ == "__main__":

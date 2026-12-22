@@ -34,13 +34,17 @@ Already cloned the source? Run `./install.sh` in a fresh checkout. It downloads 
 
 ## Automatic rebuilds after Cutefish updates
 
-For **stock Cutefish 1.0 nightly on amd64** with the CutePreview 1.2.0 Debian package installed, download the [automatic rebuild add-on](https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/autobuild-v1.0.0/cute-preview-autobuild_1.0.0_amd64.deb) ([SHA-256](packaging/autobuild.sha256)). Run this once in the download folder.
+For **stock Cutefish 1.0 nightly on amd64** with the CutePreview 1.2.0 Debian package installed, download the [automatic rebuild add-on](https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/autobuild-v1.1.0/cute-preview-autobuild_1.1.0_amd64.deb) ([SHA-256](packaging/autobuild.sha256)). Run this in the download folder to install the add-on or upgrade from AutoBuild 1.0.
 
 ```sh
-sudo apt install --no-remove ./cute-preview-autobuild_1.0.0_amd64.deb
+sudo apt install --no-remove ./cute-preview-autobuild_1.1.0_amd64.deb
 ```
 
-APT installs the compiler and [build dependencies](packaging/stock-deps). Future compositor package updates trigger a low-priority systemd job. It downloads the matching revision from the [official Cutefish repository](https://github.com/cutefishos/cutefish-compositor), applies the bundled patches and tests the result as a temporary unprivileged user. The add-on checks the package version and executable again before saving the **new** stock binary for rollback and switching builds. It never restarts the desktop. **Sign out and back in after a successful rebuild** to load it.
+Cutefish shows a **Rebuilding CutePreview** notification when a build starts. Wait for **CutePreview is ready** before restarting. This second alert means the tests passed and the new compositor is installed. Signing out and back in is enough to load it.
+
+[See both native notifications](docs/screenshots/rebuild.png). If a build fails, **CutePreview rebuild stopped** tells you AutoBuild will retry. Alerts respect your Cutefish notification settings and require an active local Cutefish session. Routine checks stay silent.
+
+APT installs the compiler and [build dependencies](packaging/stock-deps). Future compositor package updates trigger a low-priority systemd job. It downloads the matching revision from the [official Cutefish repository](https://github.com/cutefishos/cutefish-compositor), applies the bundled patches and tests the result as a temporary unprivileged user. The add-on checks the package version and executable again before saving the **new** stock binary for rollback and switching builds. It never restarts the desktop.
 
 There is no resident watcher. A timer checks at boot and every six hours for missed or failed updates. Toolkit and framework updates also trigger a check. When the installed patch is intact, the check skips the download and build.
 
@@ -127,7 +131,7 @@ The build applies [dock.patch](dock.patch) and [new-window.patch](new-window.pat
 | `make check` | Native controls, desktop entry, thumbnails, pointer interactions and New Window rules. |
 | `make test` | Adds staged installation, upgrade, backup verification, rollback and external replacement tests. |
 | `make regression` | Adds upstream shell tests and isolated Wayland sessions. Requires D-Bus, local sockets, Cutefish Terminal, Files and Text Editor. |
-| `make autobuild` | Tests update detection, stale builds and rollback, then creates the optional Debian add-on under `build/`. |
+| `make autobuild` | Tests update detection, notifications, stale builds and rollback, then creates the optional Debian add-on under `build/`. |
 | `make package` | Runs `make test` and creates a portable archive for the selected tree under `build/`. |
 
 To assemble the multi-build Debian package, run `make regression` in separate CutePreview trees, one per [target revision](packaging/targets). Pass those project paths to `python3 packaging/deb.py`. Run `sh tests/deb.sh PACKAGE.deb ORIGINAL...` with the corresponding original executables to check installation, reinstall and removal using fakeroot and a temporary dpkg database.
