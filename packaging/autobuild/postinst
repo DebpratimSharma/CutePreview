@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+    deb-systemd-helper enable cute-preview-rebuild.timer >/dev/null
+fi
+[ -z "${DPKG_ROOT:-}" ] && [ -d /run/systemd/system ] || exit 0
+case "$1" in
+    configure)
+        systemctl daemon-reload
+        systemctl start cute-preview-rebuild.timer
+        ;;
+    triggered) ;;
+    *) exit 0 ;;
+esac
+# Never wait for the worker here. dpkg still owns the package database lock.
+systemctl --no-block restart cute-preview-rebuild.service ||
+    echo 'CutePreview will retry from the system timer.' >&2

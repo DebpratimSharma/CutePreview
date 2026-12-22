@@ -1,0 +1,27 @@
+[Unit]
+Description=Rebuild CutePreview for the installed stock Cutefish compositor
+After=network-online.target
+ConditionPathExists=/var/lib/cute-preview/installed.sha256
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+RuntimeDirectory=cute-preview-build
+RuntimeDirectoryMode=0700
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+UMask=0077
+Nice=10
+CPUWeight=20
+TimeoutStartSec=45min
+# Only these two local management steps run with privileges.
+ExecCondition=+/usr/bin/python3 -I /usr/lib/cute-preview-autobuild/manager.py prepare
+ExecStart=/bin/sh /usr/lib/cute-preview-autobuild/build.sh /run/cute-preview-job /run/cute-preview-build /usr/lib/cute-preview-autobuild/project
+ExecStartPost=+/usr/bin/python3 -I /usr/lib/cute-preview-autobuild/manager.py activate

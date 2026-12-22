@@ -1,0 +1,3 @@
+interest-noawait /usr/bin/cutefish-compositor
+interest-noawait /usr/lib/x86_64-linux-gnu/libcutefish-toolkit.so
+interest-noawait /usr/lib/x86_64-linux-gnu/libcutefish-accounts-client.so

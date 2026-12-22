@@ -6,13 +6,7 @@ cd "$(dirname "$0")"
 case "$#:${1:-}" in
     0:) ;;
     1:--deps)
-        sudo apt-get --no-remove install build-essential git cmake pkgconf patch python3 \
-            desktop-file-utils gettext libgtest-dev libwayland-dev wayland-protocols \
-            libdrm-dev libgbm-dev libegl-dev libgles-dev libxkbcommon-dev libinput-dev \
-            libudev-dev libseat-dev libharfbuzz-dev libfreetype-dev libfontconfig-dev \
-            libicu-dev libxcb1-dev libxcb-composite0-dev libxcb-xfixes0-dev libxcb-shape0-dev \
-            libxcb-sync-dev libxcb-render0-dev libpam0g-dev libsystemd-dev libpipewire-0.3-dev \
-            libglib2.0-dev
+        sudo apt-get --no-remove install $(cat packaging/stock-deps)
         ;;
     *) echo 'Usage: ./build-stock.sh [--deps]' >&2; exit 1 ;;
 esac

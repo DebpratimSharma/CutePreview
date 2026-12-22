@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry CutePreview after offline updates or interrupted builds
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=6h
+
+[Install]
+WantedBy=timers.target

@@ -32,15 +32,36 @@ Save your work, sign out and sign back in. Previews start with the dock. Open **
 
 Already cloned the source? Run `./install.sh` in a fresh checkout. It downloads the same package, checks its SHA-256 and asks for administrator access through `sudo`. You can also upgrade an earlier CutePreview installation directly with the Debian package.
 
+## Automatic rebuilds after Cutefish updates
+
+For **stock Cutefish 1.0 nightly on amd64** with the CutePreview 1.2.0 Debian package installed, download the [automatic rebuild add-on](https://github.com/DebpratimSharma/CutePreview/raw/refs/tags/autobuild-v1.0.0/cute-preview-autobuild_1.0.0_amd64.deb) ([SHA-256](packaging/autobuild.sha256)). Run this once in the download folder.
+
+```sh
+sudo apt install --no-remove ./cute-preview-autobuild_1.0.0_amd64.deb
+```
+
+APT installs the compiler and [build dependencies](packaging/stock-deps). Future compositor package updates trigger a low-priority systemd job. It downloads the matching revision from the [official Cutefish repository](https://github.com/cutefishos/cutefish-compositor), applies the bundled patches and tests the result as a temporary unprivileged user. The add-on checks the package version and executable again before saving the **new** stock binary for rollback and switching builds. It never restarts the desktop. **Sign out and back in after a successful rebuild** to load it.
+
+There is no resident watcher. A timer checks at boot and every six hours for missed or failed updates. Toolkit and framework updates also trigger a check. When the installed patch is intact, the check skips the download and build.
+
+Internet access, a matching source commit and compatible Cutefish APIs are required. If compilation or tests fail, the updated stock compositor stays in place. An incompatible upstream change may need a new add-on release. Check progress or retry manually with
+
+```sh
+journalctl -u cute-preview-rebuild.service -n 40 --no-pager
+sudo systemctl start cute-preview-rebuild.service
+```
+
+Run `sudo apt remove cute-preview-autobuild` to stop automatic rebuilds and keep the current previews. CustomRes and portable installations use the manual update path.
+
 ## Uninstall
 
 ```sh
 sudo apt remove cute-preview
 ```
 
-You can also run `./uninstall.sh` from the source folder. Use the script for older installations and portable archives. Sign out and back in after removal. Both methods work from a text console.
+APT removes the rebuild add-on along with CutePreview. You can also run `./uninstall.sh` from the source folder. Use the script for older installations and portable archives. Sign out and back in after removal. Both methods work from a text console.
 
-The installer saves the first original executable in `/var/lib/cute-preview/cutefish-compositor.original`. Removal checks the backup before restoring it, removes the settings app, icon and launcher, and keeps personal settings. If an OS update has already replaced the compositor, removal keeps the newer executable and reports where it saved the old backup.
+The installer saves the original executable in `/var/lib/cute-preview/cutefish-compositor.original`. Removal checks the backup before restoring it, removes the settings app, icon and launcher, and keeps personal settings. If an OS update has already replaced the compositor, removal keeps the newer executable and reports where it saved the old backup.
 
 ## Supported desktops
 
@@ -53,11 +74,11 @@ The Debian package includes five separate builds for Cutefish 1.0 Wayland on x86
 
 CutePreview supports both stock Cutefish and the [CustomRes fork](https://github.com/selahaddinFurkanYildirim/cutefish-compositor-CustomRes). You can keep your existing compositor variant.
 
-The package recognizes [exact executable hashes](packaging/targets). An unknown build stops installation before the compositor is replaced. Nightly updates and local recompiles can change that hash. Remove CutePreview before switching forks or upgrading the compositor. The installer leaves your APT holds unchanged.
+The package recognizes [exact executable hashes](packaging/targets). An unknown build stops installation before the compositor is replaced. Nightly updates and local recompiles can change that hash. Remove CutePreview before switching forks. For stock upgrades, enable [automatic rebuilds](#automatic-rebuilds-after-cutefish-updates) or follow the manual instructions below. The installer leaves your APT holds unchanged.
 
 ### If previews disappear after a system update
 
-An update to `cutefish-compositor` can replace the patched executable. Run `sha256sum /usr/bin/cutefish-compositor` and check the [supported builds](packaging/targets). If the stock package has replaced CutePreview, remove the old CutePreview package and install the matching release. For other nightlies, see [building from source](#other-stock-nightlies).
+With automatic rebuilds enabled, check the service log first and wait for the build to finish. Otherwise, an update to `cutefish-compositor` can replace the patched executable. Run `sha256sum /usr/bin/cutefish-compositor` and check the [supported builds](packaging/targets). If the stock package has replaced CutePreview, remove the old CutePreview package and install the matching release. For other nightlies, see [building from source](#other-stock-nightlies).
 
 ## Using the dock
 
@@ -106,9 +127,12 @@ The build applies [dock.patch](dock.patch) and [new-window.patch](new-window.pat
 | `make check` | Native controls, desktop entry, thumbnails, pointer interactions and New Window rules. |
 | `make test` | Adds staged installation, upgrade, backup verification, rollback and external replacement tests. |
 | `make regression` | Adds upstream shell tests and isolated Wayland sessions. Requires D-Bus, local sockets, Cutefish Terminal, Files and Text Editor. |
+| `make autobuild` | Tests update detection, stale builds and rollback, then creates the optional Debian add-on under `build/`. |
 | `make package` | Runs `make test` and creates a portable archive for the selected tree under `build/`. |
 
 To assemble the multi-build Debian package, run `make regression` in separate CutePreview trees, one per [target revision](packaging/targets). Pass those project paths to `python3 packaging/deb.py`. Run `sh tests/deb.sh PACKAGE.deb ORIGINAL...` with the corresponding original executables to check installation, reinstall and removal using fakeroot and a temporary dpkg database.
+
+To test a compositor upgrade, run `sh tests/autobuild-deb.sh CORE.deb ADDON.deb OLD_STOCK NEW_STOCK TESTED_OUTPUT_DIR`. Use a supported old executable, the stock 8645efb executable and the directory containing both tested 8645efb binaries. The test uses fakeroot and a disposable dpkg database.
 
 Release tests use offscreen rendering and isolated installation directories. They do not simulate a hardware login or every graphics driver.
 

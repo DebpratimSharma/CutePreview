@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+case "$1" in
+    remove|purge)
+        deb-systemd-helper purge cute-preview-rebuild.timer
+        [ -z "${DPKG_ROOT:-}" ] || exit 0
+        rm -f /run/cute-preview-job
+        if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+        ;;
+esac

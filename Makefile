@@ -48,4 +48,9 @@ package: test
 	    --transform='s,^,CutePreview/,' \
 	    README.md LICENSE LICENSES NOTICE.md docs/screenshots \
 	    install.sh uninstall.sh build-stock.sh Makefile link.py dock.patch new-window.patch \
-	    src tests data packaging/*.sh packaging/*.py packaging/targets build/targets build/tested.sha256 build/cutefish-compositor build/cute-preview build/LICENSE.*
+	    src tests data packaging/*.sh packaging/*.py packaging/targets packaging/stock-deps packaging/autobuild build/targets build/tested.sha256 build/cutefish-compositor build/cute-preview build/LICENSE.*
+
+.PHONY: autobuild
+autobuild: | build
+	python3 -B tests/autobuild.py
+	python3 -B packaging/autobuild/package.py
